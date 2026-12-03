@@ -948,7 +948,7 @@ function art(c){const t=c.tipo==='merc'?artTxt(c):(c.ref||'');return t?' <span c
 const DEN={USD:{b:[100,50,20,10,5,1],m:[1,0.5,0.25,0.1,0.05,0.01]},EUR:{b:[200,100,50,20,10,5],m:[2,1,0.5,0.2,0.1,0.05]},COP:{b:[100000,50000,20000,10000,5000,2000,1000],m:[1000,500,200,100,50]},MXN:{b:[1000,500,200,100,50,20],m:[20,10,5,2,1,0.5]},PEN:{b:[200,100,50,20,10],m:[5,2,1,0.5,0.2,0.1]},CLP:{b:[20000,10000,5000,2000,1000],m:[500,100,50,10]},ARS:{b:[1000,500,200,100,50,20,10],m:[10,5,2,1]},BOB:{b:[200,100,50,20,10],m:[5,2,1,0.5]},BRL:{b:[200,100,50,20,10,5,2],m:[1,0.5,0.25,0.1,0.05]},GTQ:{b:[200,100,50,20,10,5,1],m:[1,0.5,0.25,0.1,0.05]},DOP:{b:[2000,1000,500,200,100,50],m:[25,10,5,1]}};
 function den(){return DEN[(S.mon||{}).code]||DEN.USD}
 const MON=[['USD','Dólar estadounidense','$'],['COP','Peso colombiano','$'],['EUR','Euro','€'],['MXN','Peso mexicano','$'],['PEN','Sol peruano','S/'],['CLP','Peso chileno','$'],['ARS','Peso argentino','$'],['BOB','Boliviano','Bs'],['BRL','Real brasileño','R$'],['GTQ','Quetzal','Q'],['DOP','Peso dominicano','RD$'],['PAB','Balboa panameño','B/.'],['OTRA','Otra moneda (escribo el símbolo)','']];
-const VER='03-dic-2026 · b13';
+const VER='03-dic-2026 · b14';
 function monOpts(sel){return MON.map(m=>'<option value="'+m[0]+'" '+(m[0]===sel?'selected':'')+'>'+esc(m[1])+(m[2]?' ('+esc(m[2])+')':'')+'</option>').join('')}
 function monRead(c,sy,f){const code=c.value,def=(MON.find(m=>m[0]===code)||[])[2]||'',sym=(sy.value||'').trim()||def;return {code,sym:sym||'$',loc:f.value||'es-CO'}}
 function monCard(){if(!U||U.role!=='dueño')return '';const M=S.mon||{code:'USD',sym:'$',loc:'es-CO'};
@@ -1240,7 +1240,7 @@ function del(kind,id){const arr=S[kind]||[];const i=arr.findIndex(x=>String(x.id
 let changed=false;
 function applyRemote(r,cur){const k=r.id,loc=cur[k],sh=meta.snap[k],lch=loc?hs(JSON.stringify(loc.data))!==sh:false;const kind=r.kind,id=k.slice(kind.length+1);
  if(r.deleted){if(loc&&!lch&&meta.joined){del(kind,id);changed=true}if(!loc||!lch||!meta.joined){delete meta.snap[k]}meta.rs[k]=r.srv;return}
- if(kind==='cfg'||kind==='sec'){if(kind==='sec'&&NOOWN()){meta.rs[k]=r.srv;return}if(!items()[k]){meta.rs[k]=r.srv;return}if(!lch||!meta.joined){const d=r.data||{};Object.keys(d).forEach(x=>{if(COLS.indexOf(x)<0&&(kind==='sec'?SECK.indexOf(x)>=0:SECK.indexOf(x)<0))S[x]=d[x]});changed=true;meta.snap[k]=hs(JSON.stringify(items()[k].data))}meta.rs[k]=r.srv;return}
+ if(kind==='cfg'||kind==='sec'){if(kind==='sec'&&NOOWN()){meta.rs[k]=r.srv;return}if(!items()[k]){meta.rs[k]=r.srv;return}if(kind==='cfg'&&NOOWN()){/* en el celular del cobrador manda la configuración del propietario (promoción, chips, tasas…); los contadores se quedan con el mayor y lo visto se queda local */const d=r.data||{},LOC={audSeen:1,rkSeen:1},MX={ncr:1,ngen:1,ncob:1};Object.keys(d).forEach(x=>{if(COLS.indexOf(x)>=0||SECK.indexOf(x)>=0||SKIP[x]||LOC[x])return;if(MX[x])S[x]=Math.max(+S[x]||0,+d[x]||0);else S[x]=d[x]});changed=true;meta.snap[k]=hs(JSON.stringify(items()[k].data));meta.rs[k]=r.srv;return}if(!lch||!meta.joined){const d=r.data||{};Object.keys(d).forEach(x=>{if(COLS.indexOf(x)<0&&(kind==='sec'?SECK.indexOf(x)>=0:SECK.indexOf(x)<0))S[x]=d[x]});changed=true;meta.snap[k]=hs(JSON.stringify(items()[k].data))}meta.rs[k]=r.srv;return}
  let data=r.data;
  if(!loc){put(kind,id,data);changed=true;meta.snap[k]=hs(JSON.stringify(data))}
  else if(!meta.joined){const lh=hs(JSON.stringify(loc.data));if(lh!==hs(JSON.stringify(data))){if(kind==='cre'){const m=Object.assign({},data);m.pagos=unionPagos(data.pagos,loc.data.pagos);put(kind,id,m);changed=true}else{put(kind,id,data);changed=true}}meta.snap[k]=hs(JSON.stringify(data))}
@@ -1253,6 +1253,7 @@ async function yo(){let j=null;try{j=await api('rpc/bc_yo',{method:'POST',body:J
  errTxt=e==='pendiente'?'Este celular espera la aprobación del dueño (código '+devCode()+').':e==='sin_perfil'?'Esta cuenta de la nube no tiene acceso. Pídele al dueño que la active.':e==='desactivado'?'El dueño desactivó esta cuenta.':'No se pudo verificar el acceso ('+(e||'?')+').';
  meta.est=e;return false}
 async function pull(){let since=meta.since?new Date(new Date(meta.since).getTime()-5000).toISOString():'',n=0,last=meta.since;const cur0=items();
+ if(NOOWN()&&!meta.cfg14){try{const rr=await api('bc_docs?select=*&id=eq.'+encodeURIComponent('cfg:main'));const cu=items();(rr||[]).forEach(r=>{applyRemote(r,cu);n++});meta.cfg14=1}catch(e){}}
  for(;;){const q='bc_docs?select=*&order=srv.asc&limit=1000'+(since?'&srv=gt.'+encodeURIComponent(since):'');const rows=await api(q);
   const cur=items();rows.forEach(r=>{if(meta.rs[r.id]===r.srv)return;applyRemote(r,cur);n++});
   if(rows.length)last=rows[rows.length-1].srv;if(rows.length<1000)break;since=last}
